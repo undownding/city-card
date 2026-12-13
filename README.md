@@ -1,55 +1,28 @@
 # City Card - 智能城市天气卡片生成器
 
-City Card 是一个基于 Next.js 16 和 Cloudflare 构建的智能城市天气卡片生成应用。它能够根据用户的地理位置自动获取城市信息，并使用 AI 生成精美的天气卡片图像。
-
-## 项目特性
-
-- 📍 **自动定位**：使用浏览器地理定位获取当前位置
-- 🌍 **反向地理编码**：通过坐标获取城市名称（基于 OpenStreetMap Nominatim）
-- 🤖 **AI 图像生成**：使用 Google AI Studio (Gemini 3.1 Flash) 生成高质量天气卡片
-- 📦 **云存储**：天气卡片图像存储在 Cloudflare R2 对象存储中
-- 🎨 **精美的设计**：使用 Tailwind CSS 实现现代、响应式的用户界面
-- 🔄 **缓存机制**：已生成的天气卡片会被缓存，提高加载速度
-- 🚀 **部署在 Cloudflare**：使用 OpenNext 部署到 Cloudflare Pages
+City Card 根据 Cloudflare 提供的城市、时区和近似坐标生成当天的天气卡片。服务端先查询 Cloudflare R2 缓存，命中后直接返回图片地址。缓存未命中时，应用从 [Open-Meteo](https://open-meteo.com/en/docs) 获取当天的天气状况和最高、最低气温，再通过 Cloudflare AI Gateway 调用 [GPT Image 2.6 Sunburst](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst)，将 1024 × 1024 的 WebP 图片写入 R2。
 
 ## 技术栈
 
-- **框架**：Next.js 16.1.6
-- **语言**：TypeScript
-- **UI 框架**：Tailwind CSS 3.4.0
-- **AI**：Google Generative AI (Gemini 3.1 Flash)
-- **部署**：Cloudflare Pages + OpenNext
-- **存储**：Cloudflare R2 对象存储
-- **地图**：OpenStreetMap Nominatim API
+- Next.js 16、React 19、TypeScript 和 Tailwind CSS 4
+- Cloudflare Workers、OpenNext、AI Gateway 和 R2
+- OpenAI Images API，模型 ID 为 `gpt-image-2.6-sunburst`
 
 ## 安装
 
-### 前置要求
-
-- Node.js >= 18.0.0
-- npm 或 yarn
-- Cloudflare 账户（用于部署）
-
-### 安装依赖
+使用 Node.js 22.19 或更高版本和 npm 安装锁定的依赖。
 
 ```bash
-npm install
+npm ci
 ```
 
-### 配置环境变量
+### 配置服务
 
-创建 `.dev.vars` 文件（本地开发）和 Cloudflare Pages 环境变量：
+1. 在 Cloudflare 创建 `wrangler.jsonc` 中配置的两个 R2 桶。图片桶需要通过 `app/api/image/card.ts` 中的公开域名提供访问。
+2. 在 Cloudflare 创建 `ai-gallery` 网关，并在网关中配置有模型访问权限的 OpenAI 默认密钥（BYOK）。也可以通过 Worker 密钥 `OPENAI_API_KEY` 显式传入 OpenAI 密钥，此时会优先使用该密钥。
+3. 如果使用 Worker 密钥，本地把 `OPENAI_API_KEY="..."` 写入已被 Git 忽略的 `.dev.vars`，部署时运行 `npx wrangler secret put OPENAI_API_KEY`。请勿把密钥放在前端或提交到仓库。
 
-```bash
-# Cloudflare AI Gateway
-AI_GATEWAY = "your-ai-gateway"
-
-# Cloudflare R2 存储桶
-WEATHER_CARDS_R2_BUCKET = "your-r2-bucket-name"
-
-# Google AI Studio API（可选，如使用直接 API 访问）
-GOOGLE_API_KEY = "your-google-api-key"
-```
+天气查询使用 Open-Meteo 免费接口，向其发送 Cloudflare 提供的近似经纬度、时区和日期。免费接口仅供非商业使用，商业部署请按 [Open-Meteo 服务条款](https://open-meteo.com/en/terms) 选择相应的服务和端点。
 
 ### 本地开发
 
@@ -57,27 +30,25 @@ GOOGLE_API_KEY = "your-google-api-key"
 npm run dev
 ```
 
-访问 `http://localhost:3000` 查看应用。
+访问 `http://localhost:3000` 查看应用。完整出图需要 Cloudflare 地理信息和服务绑定。本地测试使用模拟数据，无需密钥，也不会消耗出图额度。
 
-### 生产构建
+### 测试与构建
 
 ```bash
+npm test
+npm run lint
 npm run build
 ```
 
-## 部署
-
-### 部署到 Cloudflare Pages
+## 部署到 Cloudflare Workers
 
 ```bash
-# 预览部署
+# 本地预览 Worker
 npm run preview
 
 # 正式部署
 npm run deploy
 ```
-
-或通过 Cloudflare Pages 控制台手动部署。
 
 ## 项目截图
 
@@ -88,50 +59,26 @@ npm run deploy
 ![北京天气卡片](example/beijing.png)
 ![上海天气卡片](example/shanghai.png)
 
-## 使用方法
-
-1. 打开应用后，浏览器会请求地理位置权限
-2. 允许权限后，应用会自动获取您的位置
-3. 通过坐标查询城市名称
-4. 调用 AI 生成天气卡片图像
-5. 显示生成的天气卡片
-
-### 刷新天气卡片
-
-如果需要刷新天气卡片，可以点击"重试"按钮或刷新页面。
-
 ## API 文档
 
 ### 获取天气卡片
 
-**接口**：`GET /api/image?city=<城市名称>`
+`GET /api/image` 无需查询参数。服务端使用 Cloudflare 请求中的城市和当地日期，在 R2 中按 `YYYY-MM/DD/城市名.webp` 查找图片。刷新页面会复用已缓存的卡片。
 
-**参数**：
-- `city`：城市名称（必填），支持中文、英文等多种语言
-
-**成功响应**：
-```json
-{
-  "imageUrl": "https://card-r2.undownding.dev/2024-02/27/beijing.webp"
-}
-```
-
-**错误响应**：
-```json
-{
-  "error": "City parameter is required"
-}
-```
-
-**状态码**：
-- 200：成功
-- 400：参数缺失或无效
-- 500：服务器内部错误
-
-**示例**：
 ```bash
-curl "http://localhost:3000/api/image?city=北京"
+curl "http://localhost:3000/api/image"
 ```
+
+请求成功时返回 HTTP 200。
+
+```json
+{
+  "imageUrl": "https://card-r2.undownding.dev/2026-12/14/beijing.webp",
+  "city": "Beijing"
+}
+```
+
+无法获取城市时返回 HTTP 400。缓存未命中且缺少坐标，或天气查询、绘图、存储失败时返回 HTTP 500。
 
 ### 反向地理编码
 
@@ -180,6 +127,7 @@ curl "http://localhost:3000/api/reverse-geocode?lat=39.9042&lon=116.4074"
 ├── app/
 │   ├── api/
 │   │   ├── image/
+│   │   │   ├── card.ts       # 天气查询、出图和 R2 缓存
 │   │   │   └── route.ts      # 生成天气卡片 API
 │   │   └── reverse-geocode/
 │   │       └── route.ts      # 反向地理编码 API
@@ -190,110 +138,17 @@ curl "http://localhost:3000/api/reverse-geocode?lat=39.9042&lon=116.4074"
 ├── .dev.vars                 # 本地开发环境变量
 ├── next.config.ts            # Next.js 配置
 ├── open-next.config.ts       # OpenNext 配置
-├── tailwind.config.ts        # Tailwind CSS 配置
+├── postcss.config.js         # Tailwind CSS 插件
 ├── wrangler.jsonc           # Cloudflare Wrangler 配置
 └── package.json              # 项目依赖
 ```
 
-## 故障排除指南
+## 故障排除
 
-### 常见问题
-
-#### 1. 地理位置权限被拒绝
-
-**症状**：显示错误信息“您拒绝了位置请求”
-
-**解决方法**：
-- 刷新页面，重新允许地理位置权限
-- 检查浏览器设置，确保地理位置权限未被全局禁用
-- 尝试使用其他浏览器
-
-#### 2. 无法获取城市信息
-
-**症状**：显示错误信息“无法获取城市信息”
-
-**解决方法**：
-- 检查网络连接
-- 确认设备的 GPS 功能正常
-- 尝试刷新页面重试
-
-#### 3. 天气卡片生成失败
-
-**症状**：显示错误信息“无法获取天气卡片图片”
-
-**解决方法**：
-- 检查网络连接
-- 刷新页面重试
-- 确认 Cloudflare AI Gateway 配置正确
-- 检查 Google AI Studio API 密钥是否有效（如使用直接 API 访问）
-
-#### 4. 本地开发环境问题
-
-**症状**：无法启动开发服务器或 API 无法正常工作
-
-**解决方法**：
-- 确认 Node.js 版本 >= 18.0.0
-- 删除 `node_modules` 并重新安装依赖：
-  ```bash
-  rm -rf node_modules package-lock.json
-  npm install
-  ```
-- 检查 `.dev.vars` 文件中的环境变量配置是否正确
-
-## 开发环境常见问题
-
-### 1. Cloudflare 资源绑定错误
-
-**错误信息**：`Error: WEATHER_CARDS_R2_BUCKET is not available`
-
-**解决方法**：
-- 确认 `wrangler.jsonc` 中已正确配置资源绑定
-- 检查 `.dev.vars` 文件中的桶名称是否正确
-- 确认 Cloudflare R2 存储桶已创建
-
-### 2. AI Gateway 连接问题
-
-**错误信息**：`Error: AI instance not available`
-
-**解决方法**：
-- 确认 Cloudflare AI Gateway 配置正确
-- 检查 `wrangler.jsonc` 中的 `ai` 资源绑定
-- 确认 AI Gateway 服务可用
-
-### 3. 构建失败
-
-**错误信息**：构建过程中出现各种错误
-
-**解决方法**：
-- 清理构建缓存：
-  ```bash
-  rm -rf .next .open-next dist
-  ```
-- 重新构建：
-  ```bash
-  npm run build
-  ```
-
-## 开发指南
-
-### 添加新功能
-
-1. 创建或修改 `app/page.tsx` 实现 UI
-2. 在 `app/api/` 目录下创建新的 API 路由
-3. 在 `wrangler.jsonc` 中配置 Cloudflare 资源绑定
-4. 在 `.dev.vars` 中添加开发环境变量
-
-### 测试
-
-```bash
-# 运行 ESLint
-npm run lint
-```
-
-### 构建优化
-
-- 使用 `npm run build` 生成生产版本
-- 构建产物会自动优化以提高性能
+- 缺少位置信息时，检查 Cloudflare 请求是否包含 `city`、`latitude` 和 `longitude`。没有 `timezone` 时应用使用 UTC。
+- 无法生成卡片时，查看 Worker 日志，检查天气接口、网关名称、OpenAI 密钥和模型访问权限。
+- 图片无法显示时，检查 `WEATHER_CARDS_R2_BUCKET` 绑定以及图片桶的公开域名。
+- 修改 `wrangler.jsonc` 绑定后，运行 `npm run cf-typegen` 重新生成类型声明。
 
 ## 贡献指南
 
@@ -353,10 +208,6 @@ Closes #123
 
 MIT License
 
-## 许可证
-
-MIT License
-
 ## 联系方式
 
 如有问题或建议，请通过以下方式联系：
@@ -365,6 +216,11 @@ MIT License
 - GitHub：[github.com/undownding/city-card](https://github.com/undownding/city-card)
 
 ## 更新日志
+
+### 未发布
+
+- 升级 Next.js、React、OpenNext、Tailwind CSS 和开发工具链
+- 使用 Open-Meteo 获取天气，使用 GPT Image 2.6 Sunburst 生成天气卡片
 
 ### v0.1.0 (2026-02-27)
 

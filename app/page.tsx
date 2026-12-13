@@ -41,7 +41,7 @@ export default function Home() {
   }, []);
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-4 bg-gradient-to-br from-blue-50 to-indigo-100">
+    <main className="flex min-h-screen flex-col items-center justify-center p-4 bg-linear-to-br from-blue-50 to-indigo-100">
       <div className="max-w-4xl w-full">
         <h1 className="text-4xl font-bold text-center text-gray-800 mb-8">
           {city ? `${city} 天气卡片` : '获取城市天气卡片'}
@@ -59,7 +59,7 @@ export default function Home() {
             <p className="text-red-700">{error}</p>
             <button
               onClick={() => window.location.reload()}
-              className="mt-4 px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
+              className="mt-4 px-4 py-2 bg-red-500 text-white rounded-sm cursor-pointer hover:bg-red-600 transition-colors"
             >
               重试
             </button>
@@ -67,14 +67,19 @@ export default function Home() {
         )}
 
         {!loading && !error && imageUrl && (
-          <div className="flex justify-center">
+          <figure className="flex flex-col items-center">
+            {/* R2 serves the finished WebP directly. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={imageUrl}
               alt={`${city} 天气卡片`}
               className="rounded-lg shadow-lg max-w-full h-auto"
               style={{ maxHeight: '80vh' }}
             />
-          </div>
+            <figcaption className="mt-2 text-sm text-gray-600">
+              天气数据来自 <a className="underline" href="https://open-meteo.com/">Open-Meteo</a>
+            </figcaption>
+          </figure>
         )}
       </div>
     </main>
