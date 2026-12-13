@@ -42,6 +42,8 @@ npm run build
 
 ## 部署到 Cloudflare Workers
 
+`wrangler.jsonc` 中的 `placement.region` 设为 `aws:ap-northeast-1`（东京）。[Cloudflare Placement Hints](https://developers.cloudflare.com/workers/configuration/placement/) 会为整个 Worker 选择到该区域延迟较低的数据中心。该设置无法保证 AI Gateway 访问 OpenAI 时的出口地区。删除 `placement` 字段即可恢复默认调度。
+
 ```bash
 # 本地预览 Worker
 npm run preview
@@ -145,6 +147,7 @@ curl "http://localhost:3000/api/reverse-geocode?lat=39.9042&lon=116.4074"
 
 ## 故障排除
 
+- 绘图失败时，Worker 日志会记录上游 HTTP 状态码、错误码和可用的 `gatewayLogId`，可在 `ai-gallery` 中查找对应记录。`placement` 取自请求的 `cf-placement` 头，仅用于核对 Worker 运行位置。若出现 `unsupported_country_region_territory`，请先确认服务和访问所在地符合 [OpenAI 支持范围](https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories)。
 - 缺少位置信息时，检查 Cloudflare 请求是否包含 `city`、`latitude` 和 `longitude`。没有 `timezone` 时应用使用 UTC。
 - 无法生成卡片时，查看 Worker 日志，检查天气接口、网关名称、OpenAI 密钥和模型访问权限。
 - 图片无法显示时，检查 `WEATHER_CARDS_R2_BUCKET` 绑定以及图片桶的公开域名。

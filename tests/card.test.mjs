@@ -83,3 +83,24 @@ test('never caches failed, empty or non-WebP responses', async (t) => {
   }
   assert.equal(bucket.put.mock.callCount(), 0);
 });
+
+test('reports the regional rejection and gateway log ID without exposing the response body', async (t) => {
+  const { env, run, bucket } = setup(t);
+  run.mock.mockImplementation(async () => Response.json({
+    error: { code: 'unsupported_country_region_territory', message: 'sensitive details' },
+  }, { status: 403, headers: { 'cf-aig-log-id': 'test-log-id' } }));
+
+  await assert.rejects(getWeatherCard('Beijing', location, env), {
+    message: 'Image generation failed: HTTP 403 code=unsupported_country_region_territory gatewayLogId=test-log-id',
+  });
+  assert.equal(run.mock.callCount(), 1);
+  assert.equal(bucket.put.mock.callCount(), 0);
+});
+
+test('retains HTTP status for non-JSON errors and numeric Cloudflare error codes', async (t) => {
+  const { env, run } = setup(t);
+  run.mock.mockImplementationOnce(async () => new Response('Bad Gateway', { status: 502 }));
+  await assert.rejects(getWeatherCard('Beijing', location, env), /HTTP 502 code=unknown/);
+  run.mock.mockImplementationOnce(async () => Response.json({ errors: [{ code: 7003 }] }, { status: 400 }));
+  await assert.rejects(getWeatherCard('Beijing', location, env), /HTTP 400 code=7003/);
+});

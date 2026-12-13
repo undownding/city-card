@@ -2,6 +2,9 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"main": ".open-next/worker.js",
 	"name": "city-card",
+	"placement": {
+		"region": "aws:ap-northeast-1"
+	},
 	"compatibility_date": "2026-02-26",
 	"compatibility_flags": [
 		"nodejs_compat",

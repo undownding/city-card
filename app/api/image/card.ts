@@ -48,6 +48,20 @@ type CardEnv = Pick<CloudflareEnv, 'ai-gallery' | 'WEATHER_CARDS_R2_BUCKET'> & {
   OPENAI_API_KEY?: string;
 };
 
+async function imageGatewayError(response: Response) {
+  // Only keep error identifiers. Provider messages can include credentials or prompt text.
+  const body = (await response.json().catch(() => null)) as {
+    error?: { code?: unknown };
+    errors?: { code?: unknown }[];
+  } | null;
+  const code = body?.error?.code ?? body?.errors?.[0]?.code;
+  const errorCode = typeof code === 'number' || (typeof code === 'string' && /^[a-z0-9_]{1,80}$/i.test(code))
+    ? code
+    : 'unknown';
+  const logId = response.headers.get('cf-aig-log-id') ?? 'unknown';
+  return new Error(`Image generation failed: HTTP ${response.status} code=${errorCode} gatewayLogId=${logId}`);
+}
+
 async function getForecast(latitude: string, longitude: string, timezone: string, date: string) {
   const params = new URLSearchParams({
     latitude, longitude, timezone,
@@ -128,7 +142,7 @@ All text must be in the city's native language.`;
       output_format: 'webp',
     },
   });
-  if (!response.ok) throw new Error(`Image generation failed: ${response.status}`);
+  if (!response.ok) throw await imageGatewayError(response);
 
   const result = (await response.json()) as { data?: { b64_json?: string }[] };
   const encoded = result.data?.[0]?.b64_json;
