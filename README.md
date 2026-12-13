@@ -42,7 +42,7 @@ npm run build
 
 ## 部署到 Cloudflare Workers
 
-`wrangler.jsonc` 中的 `placement.region` 设为 `aws:ap-northeast-1`（东京）。[Cloudflare Placement Hints](https://developers.cloudflare.com/workers/configuration/placement/) 会为整个 Worker 选择到该区域延迟较低的数据中心。该设置无法保证 AI Gateway 访问 OpenAI 时的出口地区。删除 `placement` 字段即可恢复默认调度。
+`wrangler.jsonc` 中的 `placement.region` 设为 `aws:us-west-2`（美国西部，俄勒冈州）。[Cloudflare Placement Hints](https://developers.cloudflare.com/workers/configuration/placement/) 会为整个 Worker 选择到该区域延迟较低的数据中心。该设置无法保证 AI Gateway 访问 OpenAI 时的出口地区。删除 `placement` 字段即可恢复默认调度。
 
 ```bash
 # 本地预览 Worker
